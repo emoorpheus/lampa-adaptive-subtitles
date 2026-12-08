@@ -1,11 +1,23 @@
-# Adaptive Subtitles for Lampa
+<h1 align="center">Adaptive Subtitles for Lampa</h1>
 
-[![CI](https://github.com/emoorpheus/lampa-adaptive-subtitles/actions/workflows/ci.yml/badge.svg)](https://github.com/emoorpheus/lampa-adaptive-subtitles/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/emoorpheus/lampa-adaptive-subtitles)](https://github.com/emoorpheus/lampa-adaptive-subtitles/releases)
-![license: MIT](https://img.shields.io/badge/license-MIT-blue)
+<p align="center">
+  <b>Lampa plugin that dims subtitles in HDR, Dolby Vision, and HLG video</b><br>
+  Prevents bright white text from glaring over dark scenes on OLED TVs while keeping SDR subtitles untouched.
+</p>
 
-A plugin for the [Lampa](https://github.com/yumata/lampa) media center that **dims subtitles in HDR, Dolby Vision and HLG video**,
-so bright white text does not glare over dark scenes on OLED TVs. SDR video keeps Lampa's normal subtitles.
+<p align="center">
+  <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.1-F59E0B.svg?style=flat-square" alt="Latest Release" /></a>
+  <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emoorpheus/lampa-adaptive-subtitles/ci.yml?style=flat-square&label=CI" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/Lampa-webOS%20%7C%20Android%20TV%20%7C%20Tizen-brightgreen.svg?style=flat-square" alt="Supported Platforms" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License" /></a>
+  <img src="https://img.shields.io/badge/lang-English%20%7C%20%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-orange.svg?style=flat-square" alt="Languages" />
+</p>
+
+<p align="center">
+  <a href="README.ru.md"><b>🇷🇺 Читать документацию на русском языке</b></a>
+</p>
+
+---
 
 > **Version 1.1.1** — a **Report for the developer** screen (versions, display, last video and the log on one screen to photograph;
 > addresses, file names and keys are hidden), and on LG webOS the HDR/SDR key no longer changes the subtitles drawn by the TV as well.
@@ -14,15 +26,18 @@ so bright white text does not glare over dark scenes on OLED TVs. SDR video keep
 > work on Android TV boxes; and a fix for embedded subtitles on LG webOS. Tested by the maintainer on an **LG OLED TV (webOS 25)**
 > and an **Android TV box (Tanix TX9)** — see [Tested devices](#tested-devices). Samsung Tizen has not been reported yet.
 
-[Russian version](README.ru.md)
+---
 
-## Contents
+## 📑 Contents
 
 [Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Tested devices](#tested-devices) ·
 [Installation](#installation) · [Settings](#settings) · [Language](#language) · [Privacy](#privacy) · [Known issues](#known-issues) ·
 [Troubleshooting](#troubleshooting) · [For plugin developers](#for-plugin-developers) · [Development](#development)
 
-## Overview
+---
+
+<a id="overview"></a>
+## 🌟 Overview
 
 When playback starts, the plugin decides whether the video is HDR and switches the subtitle profile:
 
@@ -34,7 +49,10 @@ When playback starts, the plugin decides whether the video is HDR and switches t
 A short notification tells which profile was chosen and why (for example “Subtitles: HDR — dimmed, 48% (by name)”).
 If the detection is wrong, a remote key switches the profile and remembers your choice for the torrent or the show.
 
-## Features
+---
+
+<a id="features"></a>
+## ✨ Features
 
 - **Detection**, from the most to the least reliable: your manual choice → ffprobe data of the file (TorrServer `/ffp` or the
   torrent parser; distinguishes HDR10, Dolby Vision and HLG) → `VIDEO-RANGE` in the HLS master playlist → TorrServer torrent title →
@@ -59,7 +77,10 @@ If the detection is wrong, a remote key switches the profile and remembers your 
 - **Interface in Russian or English**, following the Lampa language ([Language](#language)).
 - **Old TVs:** plain ES5 + `Promise`, `filter` together with `-webkit-filter`, no dependencies, no third-party services.
 
-## Architecture
+---
+
+<a id="architecture"></a>
+## ⚙️ Architecture
 
 The plugin is one file, `dist/adaptive_subs.js`, built from `src/NN_*.js`. It talks only to your TorrServer, to the stream
 that is already playing and, on LG webOS, to the TV's media service.
@@ -90,7 +111,10 @@ flowchart LR
    `luna://com.webos.media`, intercepting Lampa's own calls so that the opacity you chose in Lampa is kept as the base.
 6. **Memory.** Manual HDR/SDR choices are stored per torrent hash or per show (at most 300), settings under `adaptive_subs_*`.
 
-## Tested devices
+---
+
+<a id="tested-devices"></a>
+## 📺 Tested Devices
 
 Manual tests by the maintainer: **1.1.1** on 2026-11-04 on the Tanix TX9 (the report and the HDR/SDR key) and on the LG TV (no
 problems found), **1.1.0** on 2026-11-04 on the LG TV (a test plan run over the webOS developer tools with screen
@@ -106,7 +130,10 @@ the version string, the header comment and two hint texts in the settings differ
 
 Reports from other devices are welcome — Samsung Tizen, other Android TV boxes, older webOS: [docs/tv-checklist.md](docs/tv-checklist.md).
 
-## Installation
+---
+
+<a id="installation"></a>
+## 🚀 Installation
 
 ### Prerequisites
 
@@ -151,7 +178,10 @@ http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.1
 > Do not use `raw.githubusercontent.com` links: GitHub serves them as `text/plain` with `X-Content-Type-Options: nosniff`,
 > and browsers refuse to execute such files as scripts.
 
-## Settings
+---
+
+<a id="settings"></a>
+## 🎛️ Settings
 
 **Settings → Adaptive Subtitles** (for the Russian names see [README.ru.md](README.ru.md)):
 
@@ -175,7 +205,10 @@ http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.1
 The webOS-only settings appear only on an LG TV. The experimental option **Respect the display HDR state** of 1.0 and 1.1.0-beta.1
 is replaced by **Display**; its saved value is no longer used.
 
-## Language
+---
+
+<a id="language"></a>
+## 🌍 Language
 
 The plugin follows the Lampa interface language (**Settings → Interface → Interface language**): Russian when Lampa is in Russian,
 English for every other language — settings, values and notifications. Lampa restarts after you change the language, and the
@@ -184,7 +217,10 @@ plugin's settings are built again in the new language. Without a saved language 
 All interface strings are in one table, [`src/05_i18n.js`](src/05_i18n.js). To add a language, add its code to `I18N_LANGS` and a
 translation to every string — see [CONTRIBUTING.md](CONTRIBUTING.md#translations). Log messages are always in English.
 
-## Privacy
+---
+
+<a id="privacy"></a>
+## 🛡️ Privacy
 
 The plugin has no server of its own and uses no third-party APIs. It only sends:
 
@@ -200,7 +236,10 @@ signed in to your Lampa (CUB) account, `email` (the account e-mail in Base64) to
 web build. The server that hosts the file receives these parameters with the request. To avoid this, serve the file from your
 own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
 
-## Known issues
+---
+
+<a id="known-issues"></a>
+## ⚠️ Known Issues
 
 - **Samsung Tizen** has not been reported yet. On Tizen, **Display → Auto** keeps the 1.0 behaviour; this is covered by automated
   tests only. HLG has been checked only with a test video named HLG.
@@ -214,7 +253,10 @@ own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
   HDR, choose **Display → HDR display: dim for HDR**.
 - **The version is not shown in the settings** — see [Troubleshooting](#troubleshooting). Self-hosted by IP: use `?v=<version>` after updates.
 
-## Troubleshooting
+---
+
+<a id="troubleshooting"></a>
+## 🔧 Troubleshooting
 
 - **Reporting a problem.** Right after it, open **Settings → Adaptive Subtitles → Report for the developer**, take a photo of the
   screen (Down scrolls) and attach it to an [issue](https://github.com/emoorpheus/lampa-adaptive-subtitles/issues) with the title
@@ -239,7 +281,10 @@ own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
   dimming off. On Android: `adb logcat | grep -F AdaptiveSubs`. For a self-hosted copy see
   [docs/self-hosting.md](docs/self-hosting.md#updating-and-cache).
 
-## For plugin developers
+---
+
+<a id="for-plugin-developers"></a>
+## 🧩 For Plugin Developers
 
 - Lampa event `adaptive_subs` (via `Lampa.Listener`) and the DOM event `adaptive_subs:profile` on `window`, sent only when the state changes:
   `{ type: 'profile', profile: 'hdr' | 'sdr', kind: 'hdr' | 'hdr10' | 'dv' | 'hlg' | 'sdr', brightness: 0..1, source: '…' }`.
@@ -250,7 +295,10 @@ own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
 - Shared ffprobe cache `window.__lampa_ffp__` (v1): `get(base, hash, index, authHeader, timeoutMs) → Promise<{ status, json }>`;
   an existing implementation is never replaced.
 
-## Development
+---
+
+<a id="development"></a>
+## 🛠️ Development
 
 ```sh
 npm test         # build src/ -> dist/adaptive_subs.js (ES5 check) + unit tests; no npm install needed
@@ -262,12 +310,16 @@ End-to-end tests, the release process and the rules for contributions: [CONTRIBU
 The plugin was developed with the help of AI models: Opus 5.5 and Gemini 3.8 Flash. Instructions for AI coding assistants
 (build, tests, rules, checks before publishing) are in [AGENTS.md](AGENTS.md); [CLAUDE.md](CLAUDE.md) points Claude Code to the same file.
 
-## Credits
+---
+
+## 📜 Credits
 
 - [Lampa](https://github.com/yumata/lampa) by yumata — the webOS subtitle opacity call follows Lampa's own implementation.
 - [acorn](https://github.com/acornjs/acorn) (MIT) — used only for build checks.
 
-## Disclaimer
+---
+
+## ⚖️ Disclaimer
 
 This is an independent, unofficial project. It is not affiliated with or endorsed by the authors of Lampa, Lampac, TorrServer, LG, Samsung or Google.
 
@@ -276,6 +328,8 @@ of your device are done entirely at your own risk.** On LG webOS this plugin cal
 Such changes may violate the terms of your device or service, void the warranty or affect the stability of your device. The software is
 provided "as is", without warranty of any kind (see [LICENSE](LICENSE)). The authors are not liable for any damage or data loss resulting from its use.
 
-## License
+---
+
+## 📄 License
 
 [MIT](LICENSE)
