@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/releases/latest"><img src="https://img.shields.io/badge/%D1%80%D0%B5%D0%BB%D0%B8%D0%B7-v1.1.1-F59E0B.svg?style=flat-square" alt="Последний релиз" /></a>
+  <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/releases/latest"><img src="https://img.shields.io/badge/%D1%80%D0%B5%D0%BB%D0%B8%D0%B7-v1.1.2-F59E0B.svg?style=flat-square" alt="Последний релиз" /></a>
   <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emoorpheus/lampa-adaptive-subtitles/ci.yml?style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Lampa-webOS%20%7C%20Android%20TV%20%7C%20Tizen-brightgreen.svg?style=flat-square" alt="Поддерживаемые платформы" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-blue.svg?style=flat-square" alt="Лицензия" /></a>
@@ -19,13 +19,13 @@
 
 ---
 
-> **Версия 1.1.1** — экран **«Отчёт для разработчика»** (версии, экран, последнее видео и журнал на одном экране, который
-> достаточно сфотографировать; адреса, названия файлов и ключи скрыты), а на LG webOS клавиша HDR/SDR больше не меняет заодно
-> субтитры, которые рисует телевизор. Новое в 1.1: **английский интерфейс** (плагин следует языку
-> Lampa); настройка **«Экран»** — субтитры больше не затемняются, когда HDR-видео показывается как SDR (SDR-экран или плеер, который
-> не воспроизводит HDR); цветные кнопки, которые работают на приставках Android TV; исправление встроенных субтитров на LG webOS.
-> Проверено автором на **телевизоре LG OLED (webOS 25)** и **приставке Android TV (Tanix TX9)** — см.
-> [Проверенные устройства](#проверенные-устройства). С Samsung Tizen отчётов пока нет.
+> **Версия 1.1.2** — выпуск по итогам аудита безопасности и надёжности: точная проверка origin для Basic-авторизации TorrServer,
+> ручной выбор HDR сохраняет тип (HDR10 / Dolby Vision / HLG), закрытие плеера снимает оставшийся HDR-стиль, кэши в памяти
+> ограничены по размеру, добавлены белые списки значений в CSS, распознавание Dolby Vision из `SUPPLEMENTAL-CODECS` в HLS,
+> немедленный сброс журнала на `pagehide` и усиленный `scrub()`. Проверено только автотестами (на ТВ пока не проверялось).
+> Предыдущий выпуск **1.1.1** (проверен на **телевизоре LG OLED webOS 25** и **приставке Android TV Tanix TX9**) добавил экран
+> **«Отчёт для разработчика»** и исправление клавиши HDR/SDR на LG webOS — см. [Проверенные устройства](#проверенные-устройства).
+> С Samsung Tizen отчётов пока нет.
 
 ---
 
@@ -156,7 +156,7 @@ WebView), **1.0.0** — 2026-11-01 на телевизоре LG (проверя�
    версию, используйте jsDelivr:
 
    ```text
-   https://cdn.jsdelivr.net/gh/emoorpheus/lampa-adaptive-subtitles@v1.1.1/dist/adaptive_subs.js
+   https://cdn.jsdelivr.net/gh/emoorpheus/lampa-adaptive-subtitles@v1.1.2/dist/adaptive_subs.js
    ```
 
 3. Перезапустите Lampa (полностью закройте приложение и откройте снова).
@@ -173,7 +173,7 @@ WebView), **1.0.0** — 2026-11-01 на телевизоре LG (проверя�
 Укажите версию в адресе и меняйте её при каждом обновлении:
 
 ```text
-http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.1
+http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.2
 ```
 
 > Не используйте ссылки `raw.githubusercontent.com`: GitHub отдаёт их как `text/plain` с `X-Content-Type-Options: nosniff`,
@@ -201,7 +201,10 @@ http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.1
 | «Размер внешних субтитров» | не менять | пять размеров от 3.2vh до 5.8vh, одинаково в SDR и HDR |
 | «Размер встроенных субтитров (LG webOS)» | не менять | 0 (самый маленький) … 4 (самый большой) |
 | «Клавиша HDR/SDR в плеере» | нет | красная / зелёная / жёлтая / синяя; переключает и запоминает профиль |
+| «Забыть ручные выборы HDR/SDR» | — (кнопка) | Сбрасывает все запомненные ручные выборы HDR/SDR к автоматическому определению |
 | «Уведомление при старте» | вкл. | Какой профиль включился и почему |
+| «Сведения webOS о видео (эксперимент)» (только LG webOS) | выкл. | Записывает в журнал, что телевизор сообщает о видео, и использует явный признак HDR, если он есть; на ТВ не проверялось |
+| «Отчёт для разработчика» | — (кнопка) | Версия, устройство, экран, последнее видео и журнал на одном экране; ничего не отправляется, адреса серверов, названия файлов и ключи скрыты |
 
 Настройки только для webOS видны только на телевизоре LG. Экспериментальную настройку «Учитывать HDR экрана» из 1.0 и 1.1.0-beta.1
 заменила «Экран»; её сохранённое значение больше не используется.
@@ -251,7 +254,7 @@ Lampa (CUB), `email` (почта аккаунта в Base64) — функция 
 - **«Экран → Авто» видит не всё.** Если телевизор или приставка сами переводят HDR в SDR, а браузер при этом сообщает о поддержке HDR,
   «Авто» всё равно затемнит — выберите **«Экран → Только SDR: не затемнять»**. Если браузер сообщает, что экран без HDR, хотя картинка
   в HDR, выберите **«Экран → HDR-экран: затемнять HDR»**.
-- **Версия не показывается в настройках** — см. [Если что-то не работает](#если-что-то-не-работает). Свой сервер по IP: после обновления используйте `?v=<версия>`.
+- **Свой сервер по IP:** после обновления используйте `?v=<версия>` (загруженная версия видна в **Настройки → Адаптивные субтитры → Отчёт для разработчика**, в консоли и в `window.AdaptiveSubs.version`).
 
 ---
 
@@ -274,8 +277,7 @@ Lampa (CUB), `email` (почта аккаунта в Base64) — функция 
   Поможет отчёт с моделью устройства ([docs/tv-checklist.ru.md](docs/tv-checklist.ru.md)).
 - **LG webOS: встроенные субтитры не меняются.** Их рисует сам телевизор; плагин только меняет их прозрачность через медиасервис
   телевизора. Отчёт поможет ([docs/tv-checklist.ru.md](docs/tv-checklist.ru.md)).
-- **Какая версия загружена?** В консоли есть строка `[AdaptiveSubs] v1.1.1 initialized | display: … | HDR decoder: …`, а
-  `window.AdaptiveSubs.version` возвращает версию. `display` — `high`, `standard` или `unknown` (браузер этого не сообщает),
+- **Какая версия загружена?** Откройте **Настройки → Адаптивные субтитры → Отчёт для разработчика** (первая строка) или проверьте `window.AdaptiveSubs.version`. В консоли также выводится `[AdaptiveSubs] v1.1.2 initialized | display: … | HDR decoder: …`. `display` — `high`, `standard` или `unknown` (браузер этого не сообщает),
   `HDR decoder` — `yes`, `no` или `unknown`; `HDR shown as SDR (display | player | screen)` добавляется, когда «Авто» (или настройка)
   выключает затемнение. На Android: `adb logcat | grep -F AdaptiveSubs`. Для своего сервера см.
   [docs/self-hosting.ru.md](docs/self-hosting.ru.md#обновление-и-кэш).
@@ -289,8 +291,8 @@ Lampa (CUB), `email` (почта аккаунта в Base64) — функция 
   `{ type: 'profile', profile: 'hdr' | 'sdr', kind: 'hdr' | 'hdr10' | 'dv' | 'hlg' | 'sdr', brightness: 0..1, source: '…' }`.
   С 1.1.0 HDR-видео, которое показывается как SDR, приходит с `profile: 'sdr'`, своим HDR-типом в `kind` и дополнительным
   полем `screen: 'display' | 'player' | 'screen'` (причина); без этого поля событие такое же, как раньше.
-- `window.AdaptiveSubs`: `version`, `state` (текущий профиль), `set('hdr' | 'sdr')`, `toggle()`, `detect(text)`, `kind(text)`,
-  `screen()` (с 1.1.0: `{ mode, tv, range, decoder, blocks }` — что видит проверка экрана).
+- `window.AdaptiveSubs`: `version`, `state` (текущий профиль, только для чтения), `set('hdr' | 'sdr')`, `toggle()`, `detect(text)`, `kind(text)`,
+  `screen()` (с 1.1.0: `{ mode, tv, range, decoder, blocks }` — что видит проверка экрана), `webos()` (`true`, если включён перехват медиасервиса LG webOS).
 - Общий кэш ffprobe `window.__lampa_ffp__` (v1): `get(base, hash, index, authHeader, timeoutMs) → Promise<{ status, json }>`;
   уже существующая реализация не заменяется.
 

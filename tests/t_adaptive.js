@@ -679,4 +679,146 @@ test('отчёт для разработчика: версия, экран, по
     assert.strictEqual(env.errors.length, 0, J(env.errors.map((e) => e.where + ' ' + e.e.message)));
 });
 
+test('авторизация TorrServer: только при точном совпадении origin (без утечки по пути, поддомену, порту или схеме)', async () => {
+    const env = aenv({ settings: TS_SETTINGS });
+    const same = env.A._test.sameOrigin;
+    // Положительные случаи
+    assert.strictEqual(same(TS, TS), true);
+    assert.strictEqual(same(TS + '/ts', 'torrserver.test:8090'), true, 'настройка без схемы');
+    assert.strictEqual(same(TS, TS + '/subpath/'), true, 'настройка с подпутём');
+    assert.strictEqual(same('https://ts.example', 'https://ts.example:443'), true, 'порт по умолчанию https');
+    // Отрицательные случаи (раньше подстрока пропускала!)
+    assert.strictEqual(same('http://evil.example/torrserver.test:8090', TS), false, 'адрес TS в пути');
+    assert.strictEqual(same('http://torrserver.test.evil.example:8090', TS), false, 'суффикс домена');
+    assert.strictEqual(same('http://torrserver.test:8091', TS), false, 'другой порт');
+    assert.strictEqual(same('http://ts.example:8090', 'https://ts.example:8090'), false, 'понижение схемы');
+    // Сквозной сценарий: evil.example не получает заголовок Authorization
+    env.on('http://evil.example/', { status: 200, body: { streams: [V.sdr] } }, { cors: '*' });
+    start(env, { title: 'x.mkv', url: 'http://evil.example/torrserver.test:8090/stream/x.mkv?link=' + H + '&index=1&play' });
+    await env.advance(1000);
+    const evilReqs = env.requests('http://evil.example/');
+    assert.ok(evilReqs.length >= 1, 'запрос на evil.example отправлен');
+    for (const r of evilReqs) assert.strictEqual(r.headers.Authorization, undefined, r.url);
+});
+
+test('ручной выбор HDR сохраняет тип (DV/HDR10/HLG); старые записи без поля k работают как hdr', async () => {
+    const env = aenv({ settings: { adaptive_subs_level_dv: '#555555', adaptive_subs_key: 'blue' } });
+    const data = { title: 'Film.2160p.DV.mkv', url: 'https://cdn.example/f.mp4', card: { id: 42, source: 'tmdb' } };
+    start(env, data);
+    await env.advance(1000);
+    assert.strictEqual(env.A.state.kind, 'dv');
+    assert.strictEqual(env.A.state.brightness, 0.33);
+    // SDR -> HDR клавишей: должно сохраниться { p: 'hdr', k: 'dv', t: ... }
+    env.T.key(406, 'keydown');
+    env.T.key(406, 'keydown');
+    const saved = J(env.L.Storage.get('adaptive_subs_overrides'))['t:42'];
+    assert.strictEqual(saved.p, 'hdr');
+    assert.strictEqual(saved.k, 'dv');
+    env.T.destroy();
+    start(env, data);
+    await env.advance(1000);
+    assert.strictEqual(env.A.state.kind, 'dv');
+    assert.strictEqual(env.A.state.brightness, 0.33);
+    assert.strictEqual(env.A.state.source, 'override');
+    // Старая запись без поля k
+    env.L.Storage.set('adaptive_subs_overrides', { 't:99': { p: 'hdr', t: 1 } });
+    assert.strictEqual(env.A._test.getOverride('t:99'), 'hdr');
+    assert.strictEqual(env.A._test.getOverrideKind('t:99'), 'hdr');
+});
+
+test('закрытие плеера снимает CSS затемнения, но отчёт сохраняет последнее видео и не шлёт дубликат события', async () => {
+    const env = aenv();
+    const events = [];
+    env.L.Listener.follow('adaptive_subs', (e) => events.push(J(e)));
+    start(env, { title: 'Film.2160p.HDR10.mkv', url: 'https://cdn.example/f.mp4' });
+    await env.advance(1000);
+    assert.ok(env.css('adaptive-subs-style').indexOf('brightness(0.48)') !== -1);
+    env.T.destroy();
+    await env.advance(100);
+    assert.strictEqual(env.css('adaptive-subs-style'), '');
+    assert.match(env.A._test.Report.last(), /profile: hdr · kind: hdr10/);
+    // Повторный запуск того же HDR10 — без лишнего события
+    start(env, { title: 'Film.2160p.HDR10.mkv', url: 'https://cdn.example/f.mp4' });
+    await env.advance(1000);
+    assert.strictEqual(events.length, 1);
+    assert.ok(env.css('adaptive-subs-style').indexOf('brightness(0.48)') !== -1);
+    // Смена настройки при закрытом плеере не возвращает HDR-стиль
+    env.T.destroy();
+    const tone = env.L.SettingsApi.params.find((p) => p.param.name === 'adaptive_subs_hdr_tone');
+    env.setStorage('adaptive_subs_hdr_tone', '#555555');
+    tone.onChange('#555555');
+    assert.strictEqual(env.css('adaptive-subs-style'), '');
+});
+
+test('кэши: __lampa_ffp__ не кэширует навсегда 200 с битым JSON и ограничен 40 записями; torrCache/hlsCache <= 50', async () => {
+    const env = aenv({ settings: TS_SETTINGS });
+    let count = 0;
+    env.on(TS + '/ffp/' + H + '/', () => {
+        count++;
+        return count === 1 ? { status: 200, text: '{broken', delay: 10 } : { status: 200, body: { streams: [V.hdr10] }, delay: 10 };
+    }, { cors: '*' });
+    const ffp = env.A._test.sharedFfp();
+    const r1 = ffp.get(TS, H, 1, null, 5000);
+    await env.advance(100);
+    const v1 = await r1;
+    assert.strictEqual(v1.status, 200);
+    assert.strictEqual(v1.json, null);
+    await env.advance(61000);
+    const r2 = ffp.get(TS, H, 1, null, 5000);
+    await env.advance(100);
+    const v2 = await r2;
+    assert.strictEqual(count, 2, 'повторный запрос после битого JSON');
+    assert.ok(v2.json && v2.json.streams);
+    // Лимит __lampa_ffp__: 40 записей
+    env.on(TS + '/ffp/', { status: 200, body: { streams: [V.sdr] }, delay: 1 }, { cors: '*' });
+    for (let i = 0; i < 45; i++) ffp.get(TS, H, 100 + i, null, 5000);
+    await env.advance(100);
+    assert.ok(Object.keys(ffp._p).length <= 40, 'ffp cache size: ' + Object.keys(ffp._p).length);
+    // Лимит hlsCache: 50 записей
+    env.on('https://hls.example/', { status: 200, text: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO-RANGE=SDR\na.m3u8\n', delay: 1 }, { cors: '*' });
+    for (let i = 0; i < 55; i++) {
+        start(env, { title: 'x', url: 'https://hls.example/' + i + '/master.m3u8' });
+        await env.advance(20);
+        env.T.destroy();
+    }
+    assert.ok(Object.keys(env.A._test.hlsCache).length <= 50, 'hlsCache size: ' + Object.keys(env.A._test.hlsCache).length);
+});
+
+test('безопасность CSS: испорченные значения sdr_color и size в Storage игнорируются', async () => {
+    const env = aenv({ settings: { adaptive_subs_sdr_color: 'red;}body{display:none', adaptive_subs_size: '10vh;color:red' } });
+    const css = env.A._test.buildCss(env.clone({ profile: 'sdr', brightness: 1 }));
+    assert.strictEqual(css, '');
+});
+
+test('HLS SUPPLEMENTAL-CODECS (Dolby Vision) определяется как dv', async () => {
+    const env = aenv();
+    const m = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=20000000,VIDEO-RANGE=PQ,CODECS="hvc1.2.4.L153.B0",SUPPLEMENTAL-CODECS="dvh1.08.01/db4h"\n2160.m3u8\n';
+    assert.strictEqual(env.A._test.kindFromHls(m), 'dv');
+});
+
+test('scrub скрывает голый IPv6 и Authorization: Basic/Bearer, сохраняя время HH:MM:SS', async () => {
+    const env = aenv();
+    const sc = env.A._test.scrub;
+    assert.strictEqual(sc('conn fe80::1 failed at 12:34:56'), 'conn <ip> failed at 12:34:56');
+    assert.strictEqual(sc('from 2001:db8::1'), 'from <ip>');
+    assert.strictEqual(sc('Authorization: Basic dXNlcjpzZWNyZXQ='), 'Authorization: <hidden>');
+    assert.strictEqual(sc('authorization=Bearer abc123def'), 'authorization=<hidden>');
+});
+
+test('журнал сбрасывается в localStorage на pagehide и init перехватывает сбой отдельного шага', async () => {
+    const env = aenv();
+    env.A._test.Journal.add(['before hide']);
+    assert.strictEqual(env.W.localStorage.getItem('adaptive_subs_journal'), null);
+    env.W.dispatchEvent({ type: 'pagehide' });
+    const saved = JSON.parse(env.W.localStorage.getItem('adaptive_subs_journal'));
+    assert.ok(saved.some((x) => x.m === 'before hide'));
+    // Изоляция ошибок init(): сбой SettingsApi не мешает остальным шагам
+    const env2 = createEnv({ appready: false });
+    env2.L.SettingsApi.addComponent = function () { throw new Error('boom'); };
+    env2.load('adaptive');
+    env2.A._test.init();
+    assert.ok(env2.log.console.some((l) => l.indexOf('init settings failed: boom') !== -1));
+    assert.ok(env2.L.Player.listener.count('start') === 1, 'подписка на плеер всё равно установлена');
+});
+
 run('adaptive_subs ' + PKG.version + ' — сценарии');

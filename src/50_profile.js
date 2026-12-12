@@ -143,11 +143,21 @@
         return v && (v.p === 'hdr' || v.p === 'sdr') ? v.p : null;
     }
 
-    function setOverride(key, profile) {
+    function getOverrideKind(key) {
+        var v = key ? readOverrides()[key] : null;
+        if (!v) return null;
+        if (v.p === 'hdr') return isHdrKind(v.k) ? v.k : 'hdr';
+        return v.p === 'sdr' ? 'sdr' : null;
+    }
+
+    function setOverride(key, profile, kind) {
         if (!key) return;
-        var all = readOverrides(), list = [], k;
-        if (profile) all[key] = { p: profile, t: Date.now() };
-        else delete all[key];
+        var all = readOverrides(), list = [], k, rec;
+        if (profile) {
+            rec = { p: profile, t: Date.now() };
+            if (profile === 'hdr' && isHdrKind(kind) && kind !== 'hdr') rec.k = kind;
+            all[key] = rec;
+        } else delete all[key];
         for (k in all) if (all.hasOwnProperty(k)) list.push({ k: k, t: all[k] && all[k].t || 0 });
         if (list.length > OVERRIDE_LIMIT) {
             list.sort(function (a, b) { return a.t - b.t; });
@@ -254,9 +264,9 @@
             r.offer(mode, 'manual');
             return r.flush();
         }
-        var ov = getOverride(current.key);
+        var ov = getOverrideKind(current.key);
         if (ov) {
-            r.offer(ov === 'hdr' ? 'hdr' : 'sdr', 'override');
+            r.offer(ov, 'override');
             return r.flush();
         }
         var byName = kindFromData(data);
@@ -276,11 +286,12 @@
     // Клавиша в плеере: HDR <-> SDR, выбор запоминается
     function toggleProfile() {
         var next = current.profile === 'hdr' ? 'sdr' : 'hdr', key = current.key;
+        var targetKind = next === 'hdr' ? (isHdrKind(current.detected) ? current.detected : 'hdr') : 'sdr';
         lookupToken++;                          // поздние уточнения не перебьют выбор пользователя
         Resolver.active = null;
-        if (key) setOverride(key, next);
+        if (key) setOverride(key, next, targetKind);
         log('HDR/SDR key:', next, key ? '(remembered for the ' + (key.charAt(0) === 'h' ? 'torrent' : 'title') + ')' : '');
-        applyKind(next === 'hdr' ? (isHdrKind(current.detected) ? current.detected : 'hdr') : 'sdr', 'override');
+        applyKind(targetKind, 'override');
         announce(false, key ? tr(key.charAt(0) === 'h' ? 'why_release' : 'why_title') : tr('src_manual'));
         return next;
     }
@@ -356,4 +367,6 @@
         lookupToken++;
         session++;
         Resolver.active = null;
+        resetWebos();
+        applyStyle({ profile: 'sdr', brightness: 1 });
     }

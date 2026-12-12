@@ -5,12 +5,27 @@
     function init() {
         if (inited) return;
         inited = true;
-        addSettings();
-        hookWebos();
-        applyStyle();
-        Lampa.Player.listener.follow('start', onStart);
-        Lampa.Player.listener.follow('destroy', onDestroy);
-        bindKey();
+        function step(name, fn) {
+            try { fn(); } catch (e) { log('init ' + name + ' failed:', e && e.message); }
+        }
+        step('settings', addSettings);
+        step('webos', hookWebos);
+        step('style', function () { applyStyle(); });
+        step('player', function () {
+            Lampa.Player.listener.follow('start', onStart);
+            Lampa.Player.listener.follow('destroy', onDestroy);
+        });
+        step('key', bindKey);
+        step('journal', function () {
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('pagehide', function () { Journal.flush(); });
+            }
+            if (document && typeof document.addEventListener === 'function') {
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'hidden') Journal.flush();
+                });
+            }
+        });
         var scr = screenInfo();
         log('v' + VERSION + ' initialized' + (webosOrigRequest ? ' | webOS' : '') + ' | display: ' + (scr.range || 'unknown') +
             ' | HDR decoder: ' + (scr.decoder === null ? 'unknown' : (scr.decoder ? 'yes' : 'no')) + (scr.blocks ? ' | HDR shown as SDR (' + scr.blocks + ')' : ''));
@@ -35,6 +50,7 @@
             buildCss: buildCss,
             applyKind: applyKind,
             torrServerTarget: torrTarget,
+            sameOrigin: sameOrigin,
             kindFromStreams: kindFromStreams,
             kindFromHls: kindFromHls,
             kindFromData: kindFromData,
@@ -46,7 +62,10 @@
             overrideKey: overrideKey,
             describeData: describeData,
             getOverride: getOverride,
+            getOverrideKind: getOverrideKind,
             setOverride: setOverride,
+            torrCache: torrCache,
+            hlsCache: hlsCache,
             sharedFfp: sharedFfp,
             inspectWebos: inspectWebos,
             webosOpacity: webosOpacity,

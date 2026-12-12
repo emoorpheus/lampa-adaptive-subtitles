@@ -24,8 +24,10 @@ function alive() {
         process.exit(2);
     }
     let server = null;
+    const stopServer = () => { if (server) { try { server.kill(); } catch (e) {} server = null; } };
     if (!(await alive())) {
         server = spawn(process.execPath, [path.join(__dirname, 'server.js'), String(PORT)], { stdio: 'ignore' });
+        for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopServer(); process.exit(130); });
         for (let i = 0; i < 50 && !(await alive()); i++) await new Promise((r) => setTimeout(r, 100));
     }
     const only = process.argv.slice(2);

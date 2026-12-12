@@ -29,8 +29,20 @@
     var current = { profile: 'sdr', kind: 'sdr', brightness: 1, source: '', key: '', detected: 'sdr', screen: '' };
     var lookupToken = 0;
     var session = 0;
+    var CACHE_LIMIT = 50;
     var torrCache = {};
+    var torrOrder = [];
     var hlsCache = {};
+    var hlsOrder = [];
+
+    function cachePut(map, order, key, val, limit) {
+        if (!Object.prototype.hasOwnProperty.call(map, key)) order.push(key);
+        map[key] = val;
+        while (order.length > (limit || CACHE_LIMIT)) {
+            var old = order.shift();
+            if (old !== key) delete map[old];
+        }
+    }
 
     // ---------- Настройки ----------
     var DEFAULTS = {
@@ -88,11 +100,12 @@
             .replace(/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/g, '<email>')
             .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '<ip>')
             .replace(/\[[0-9a-f:]{6,}\](?::\d{1,5})?/gi, '<ip>')
+            .replace(/(^|[\s(=,])(?:(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?|::(?:[0-9a-f]{1,4}:)*[0-9a-f]{1,4})(?=$|[\s),\/])/gi, '$1<ip>')
             .replace(/\blocalhost(?::\d{1,5})?\b/gi, '<host>')
             .replace(/\b[\w.\-]+\.(?:local|lan|home|internal|localdomain)(?::\d{1,5})?\b/gi, '<host>')
             .replace(/[^\s"'<>\/\\|]*\.(?:mkv|mp4|m4v|avi|ts|m2ts|mts|mov|webm|wmv|flv|mpe?g|m3u8?|mpd|srt|vtt|ass|ssa|sub|idx|sup|torrent)\b/gi, '<file>')
             .replace(/(^|[\s(=])(?:\/|[a-z]:\\)[^\s"'<>]+/gi, '$1<path>')
-            .replace(/\b(api[_\-]?key|access[_\-]?token|token|password|passwd|secret|authorization|auth)(\s*[=:]\s*)[^\s&;,"']+/gi, '$1$2<hidden>')
+            .replace(/\b(api[_\-]?key|access[_\-]?token|token|password|passwd|secret|authorization|auth)(\s*[=:]\s*)(?:(?:basic|bearer)\s+)?[^\s&;,"']+/gi, '$1$2<hidden>')
             .replace(/\b(key=)[^\s&;,"']+/gi, '$1<hidden>')
             .replace(/\b[0-9a-f]{32,}\b/gi, '<hash>')
             .replace(/[A-Za-z0-9+\/_\-]{40,}={0,2}/g, '<id>');
@@ -107,6 +120,7 @@
     var Journal = {
         _list: null,
         _timer: null,
+        _dirty: false,
 
         list: function () {
             if (this._list) return this._list;
@@ -139,12 +153,19 @@
             var list = this.list(), self = this;
             list.push({ t: Date.now(), m: scrub(this._text(args)) });
             if (list.length > JOURNAL_MAX) list.splice(0, list.length - JOURNAL_MAX);
+            this._dirty = true;
             if (this._timer) return;
             this._timer = setTimeout(function () { self._timer = null; self.save(); }, 3000);
         },
 
         save: function () {
+            this._dirty = false;
             try { window.localStorage.setItem(JOURNAL_KEY, JSON.stringify(this.list())); } catch (e) {}
+        },
+
+        flush: function () {
+            if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+            if (this._dirty) this.save();
         },
 
         last: function (n) {

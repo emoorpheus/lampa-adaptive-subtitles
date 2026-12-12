@@ -1,5 +1,5 @@
 /*!
- * Adaptive Subtitles for Lampa v1.1.1 (MIT License)
+ * Adaptive Subtitles for Lampa v1.1.2 (MIT License)
  * HDR / Dolby Vision / HLG video -> subtitles are dimmed (no glare on OLED screens); SDR -> as in Lampa.
  * Dimming is applied only when HDR can actually be shown: not on an SDR display (dynamic-range) and not in a built-in
  * player that cannot play HDR video (for example, an Android box with an old WebView); "Display" setting.
@@ -20,7 +20,7 @@
     if (window.adaptive_subs_plugin) return;
     window.adaptive_subs_plugin = true;
 
-    var VERSION = "1.1.1";
+    var VERSION = "1.1.2";
     var STYLE_ID = 'adaptive-subs-style';
     var QUICK_WAIT = 1500;          // мс: ждём быстрые источники (название раздачи, HLS) до первого уведомления
     var NET_TIMEOUT = 4000;
@@ -29,8 +29,20 @@
     var current = { profile: 'sdr', kind: 'sdr', brightness: 1, source: '', key: '', detected: 'sdr', screen: '' };
     var lookupToken = 0;
     var session = 0;
+    var CACHE_LIMIT = 50;
     var torrCache = {};
+    var torrOrder = [];
     var hlsCache = {};
+    var hlsOrder = [];
+
+    function cachePut(map, order, key, val, limit) {
+        if (!Object.prototype.hasOwnProperty.call(map, key)) order.push(key);
+        map[key] = val;
+        while (order.length > (limit || CACHE_LIMIT)) {
+            var old = order.shift();
+            if (old !== key) delete map[old];
+        }
+    }
 
     // ---------- Настройки ----------
     var DEFAULTS = {
@@ -88,11 +100,12 @@
             .replace(/[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+/g, '<email>')
             .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '<ip>')
             .replace(/\[[0-9a-f:]{6,}\](?::\d{1,5})?/gi, '<ip>')
+            .replace(/(^|[\s(=,])(?:(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?|::(?:[0-9a-f]{1,4}:)*[0-9a-f]{1,4})(?=$|[\s),\/])/gi, '$1<ip>')
             .replace(/\blocalhost(?::\d{1,5})?\b/gi, '<host>')
             .replace(/\b[\w.\-]+\.(?:local|lan|home|internal|localdomain)(?::\d{1,5})?\b/gi, '<host>')
             .replace(/[^\s"'<>\/\\|]*\.(?:mkv|mp4|m4v|avi|ts|m2ts|mts|mov|webm|wmv|flv|mpe?g|m3u8?|mpd|srt|vtt|ass|ssa|sub|idx|sup|torrent)\b/gi, '<file>')
             .replace(/(^|[\s(=])(?:\/|[a-z]:\\)[^\s"'<>]+/gi, '$1<path>')
-            .replace(/\b(api[_\-]?key|access[_\-]?token|token|password|passwd|secret|authorization|auth)(\s*[=:]\s*)[^\s&;,"']+/gi, '$1$2<hidden>')
+            .replace(/\b(api[_\-]?key|access[_\-]?token|token|password|passwd|secret|authorization|auth)(\s*[=:]\s*)(?:(?:basic|bearer)\s+)?[^\s&;,"']+/gi, '$1$2<hidden>')
             .replace(/\b(key=)[^\s&;,"']+/gi, '$1<hidden>')
             .replace(/\b[0-9a-f]{32,}\b/gi, '<hash>')
             .replace(/[A-Za-z0-9+\/_\-]{40,}={0,2}/g, '<id>');
@@ -107,6 +120,7 @@
     var Journal = {
         _list: null,
         _timer: null,
+        _dirty: false,
 
         list: function () {
             if (this._list) return this._list;
@@ -139,12 +153,19 @@
             var list = this.list(), self = this;
             list.push({ t: Date.now(), m: scrub(this._text(args)) });
             if (list.length > JOURNAL_MAX) list.splice(0, list.length - JOURNAL_MAX);
+            this._dirty = true;
             if (this._timer) return;
             this._timer = setTimeout(function () { self._timer = null; self.save(); }, 3000);
         },
 
         save: function () {
+            this._dirty = false;
             try { window.localStorage.setItem(JOURNAL_KEY, JSON.stringify(this.list())); } catch (e) {}
+        },
+
+        flush: function () {
+            if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+            if (this._dirty) this.save();
         },
 
         last: function (n) {
@@ -431,8 +452,10 @@
             var attrs = line.slice(18);
             var range = /(?:^|,)VIDEO-RANGE=([A-Za-z]+)/.exec(attrs);
             var codecs = /(?:^|,)CODECS="([^"]*)"/.exec(attrs);
+            var supp = /(?:^|,)SUPPLEMENTAL-CODECS="([^"]*)"/.exec(attrs);
+            var dvRe = /(?:^|,)\s*(?:dvh1|dvhe|dva1|dvav)\./i;
             var k = '?';
-            if (codecs && /(?:^|,)\s*(?:dvh1|dvhe|dva1|dvav)\./i.test(codecs[1])) k = 'dv';
+            if ((codecs && dvRe.test(codecs[1])) || (supp && dvRe.test(supp[1]))) k = 'dv';
             else if (range) {
                 var r = range[1].toUpperCase();
                 k = r === 'PQ' ? 'hdr10' : (r === 'HLG' ? 'hlg' : (r === 'SDR' ? 'sdr' : '?'));
@@ -449,13 +472,19 @@
 
     // ---------- TorrServer ----------
     // Общий кэш ffprobe для autoskip и adaptive_subs: один запуск ffprobe на файл (та же реализация, что в autoskip)
+    var FFP_CACHE_MAX = 40;
     function sharedFfp() {
         if (!window.__lampa_ffp__ || typeof window.__lampa_ffp__.get !== 'function') {
             window.__lampa_ffp__ = {
                 v: 1,
                 _p: {},
+                _order: [],
+                clear: function () {
+                    this._p = {};
+                    this._order = [];
+                },
                 get: function (base, hash, index, auth, timeout) {
-                    var key = (base + '|' + hash + '|' + index).toLowerCase(), cache = this._p;
+                    var key = (base + '|' + hash + '|' + index).toLowerCase(), cache = this._p, order = this._order;
                     if (cache[key]) return cache[key];
                     var p = new Promise(function (resolve) {
                         var xhr, done = false, timer;
@@ -463,7 +492,15 @@
                             if (done) return;
                             done = true;
                             clearTimeout(timer);
-                            if (!r || r.status !== 200) setTimeout(function () { if (cache[key] === p) delete cache[key]; }, 6e4);
+                            if (!r || r.status !== 200 || !r.json) {
+                                setTimeout(function () {
+                                    if (cache[key] === p) {
+                                        delete cache[key];
+                                        var idx = order.indexOf(key);
+                                        if (idx !== -1) order.splice(idx, 1);
+                                    }
+                                }, 6e4);
+                            }
                             resolve(r);
                         }
                         try {
@@ -485,6 +522,11 @@
                         } catch (e) { finish({ status: 0, json: null }); }
                     });
                     cache[key] = p;
+                    order.push(key);
+                    while (order.length > FFP_CACHE_MAX) {
+                        var oldest = order.shift();
+                        if (oldest && oldest !== key) delete cache[oldest];
+                    }
                     return p;
                 }
             };
@@ -509,15 +551,53 @@
         return { base: base[1], hash: hash.toLowerCase(), index: index, key: hash.toLowerCase() };
     }
 
-    // Как Lampa (utils/reguest.js): Basic-авторизация, если включена и запрос идёт на адрес TorrServer
+    // Разбор origin (scheme, host, port) без URL API (ES5) для точной проверки адреса TorrServer
+    function parseOrigin(url) {
+        var s = String(url || '').replace(/^\s+|\s+$/g, ''), scheme = '', m, auth, at, host, port = '';
+        if (!s) return null;
+        m = s.match(/^([a-z][a-z0-9+.\-]*):\/\//i);
+        if (m) {
+            scheme = m[1].toLowerCase();
+            if (scheme !== 'http' && scheme !== 'https') return null;
+            s = s.slice(m[0].length);
+        }
+        auth = s.split(/[\/?#]/)[0];
+        at = auth.lastIndexOf('@');
+        if (at !== -1) auth = auth.slice(at + 1);
+        auth = auth.toLowerCase();
+        if (!auth) return null;
+        if (auth.charAt(0) === '[') {
+            m = auth.match(/^(\[[0-9a-f:]+\])(?::(\d+))?$/);
+            if (!m) return null;
+            host = m[1];
+            port = m[2] || '';
+        } else {
+            m = auth.match(/^([^:]+)(?::(\d+))?$/);
+            if (!m) return null;
+            host = m[1];
+            port = m[2] || '';
+        }
+        if (port && (+port < 1 || +port > 65535)) return null;
+        if (!port && scheme) port = scheme === 'https' ? '443' : '80';
+        return { scheme: scheme, host: host, port: port };
+    }
+
+    function sameOrigin(base, configured) {
+        var a = parseOrigin(base), b = parseOrigin(configured);
+        if (!a || !b || !a.scheme || a.host !== b.host) return false;
+        if (b.scheme && a.scheme !== b.scheme) return false;
+        if (b.port) return a.port === b.port;
+        return a.port === '80' || a.port === '443';
+    }
+
+    // Как Lampa (utils/reguest.js): Basic-авторизация, если включена и origin запроса точно совпадает с TorrServer
     function torrAuth(base) {
         try {
             var on = Lampa.Storage.field ? Lampa.Storage.field('torrserver_auth') : Lampa.Storage.get('torrserver_auth', false);
             if (!(on === true || on === 'true')) return null;
             var urls = [Lampa.Storage.get('torrserver_url', ''), Lampa.Storage.get('torrserver_url_two', '')], hit = false;
             for (var i = 0; i < urls.length; i++) {
-                var u = String(urls[i] || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-                if (u && base.indexOf(u) !== -1) hit = true;
+                if (sameOrigin(base, urls[i])) hit = true;
             }
             if (!hit) return null;
             var pair = Lampa.Storage.get('torrserver_login', '') + ':' + (Lampa.Storage.value ? Lampa.Storage.value('torrserver_password', '') : Lampa.Storage.get('torrserver_password', ''));
@@ -555,7 +635,7 @@
                         try {
                             var j = JSON.parse(xhr.responseText);
                             text = [j.title, j.name].join(' ');
-                            torrCache[t.key] = text;
+                            cachePut(torrCache, torrOrder, t.key, text, CACHE_LIMIT);
                         } catch (e) {}
                     }
                     resolve(text);
@@ -583,7 +663,7 @@
                 xhr.onreadystatechange = function () {
                     if (xhr.readyState !== 4) return;
                     var k = xhr.status >= 200 && xhr.status < 300 ? kindFromHls(xhr.responseText) : null;
-                    if (xhr.status >= 200 && xhr.status < 300) hlsCache[url] = k;
+                    if (xhr.status >= 200 && xhr.status < 300) cachePut(hlsCache, hlsOrder, url, k, CACHE_LIMIT);
                     finish(k);
                 };
                 xhr.onerror = function () { finish(null); };
@@ -602,6 +682,7 @@
     var lampaOpacity = 255;      // прозрачность символов, выбранная в Lampa (кнопка 9)
     var dimmedMediaId = null;    // mediaId, для которого выставлено затемнение
     var probeLogged = {};        // mediaId -> true: сведения webOS о видео уже записаны в журнал
+    var probeOrder = [];
 
     // Веб-версия Lampa подключает webOSTV.js всегда (index.html), поэтому window.webOS есть и в обычном
     // браузере. Телевизор определяем, как сама Lampa (core/platform.js): webOS.platform.tv === true
@@ -704,7 +785,7 @@
                             try {
                                 var r = result && result.sourceInfo ? inspectWebos(result) : null;
                                 if (r && !probeLogged[media]) {
-                                    probeLogged[media] = true;
+                                    cachePut(probeLogged, probeOrder, media, true, CACHE_LIMIT);
                                     log('webOS sourceInfo video:', JSON.stringify(r.video), '->', r.kind || 'no known HDR flag');
                                     if (r.kind && sess === session && Resolver.active) Resolver.active.offer(r.kind, 'webos');
                                 }
@@ -749,6 +830,10 @@
         }
         var fs = webosFontSize();
         if (fs !== null) webosCall('setSubtitleFontSize', { fontSize: fs }, id);
+    }
+
+    function resetWebos() {
+        dimmedMediaId = null;
     }
 
     // На start видео ещё не создано: ждём mediaId (до ~20 с) и применяем к каждому новому
@@ -801,6 +886,8 @@
     // ---------- Стили ----------
     var HDR_SHADOW = '0 0 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7), 1px 1px 2px #000';
     var SDR_SHADOW = '0 0 2px #000, 0 0 4px #000, 1px 1px 2px #000, -1px -1px 2px #000';
+    var SDR_COLORS = { lampa: true, '#ffffff': true, '#f0f0f0': true, '#fff4c2': true };
+    var SUB_SIZES = { 'default': true, '3.2vh': true, '3.8vh': true, '4.4vh': true, '5vh': true, '5.8vh': true };
 
     function buildCss(st) {
         st = st || current;
@@ -822,29 +909,29 @@
                 css += '.player-video__ass, .JASSUB{filter:' + f + ' !important;-webkit-filter:' + f + ' !important;}';
             }
         } else {
-            var color = opt('adaptive_subs_sdr_color');
-            if (color && color !== 'lampa') {
+            var color = String(opt('adaptive_subs_sdr_color') || '');
+            if (color && color !== 'lampa' && Object.prototype.hasOwnProperty.call(SDR_COLORS, color)) {
                 css += '.player-video__subtitles-text, .player-video__subtitles-text *{color:' + color + ' !important;' +
                        'text-shadow:' + SDR_SHADOW + ' !important;}' +
                        'video::cue{color:' + color + ' !important;text-shadow:' + SDR_SHADOW + ' !important;}';
             }
         }
-        var size = opt('adaptive_subs_size');
-        if (size && size !== 'default') {
+        var size = String(opt('adaptive_subs_size') || '');
+        if (size && size !== 'default' && Object.prototype.hasOwnProperty.call(SUB_SIZES, size)) {
             css += '.player-video__subtitles-text{font-size:' + size + ' !important;line-height:1.25 !important;}' +
                    'video::cue{font-size:' + size + ' !important;}';
         }
         return css;
     }
 
-    function applyStyle() {
+    function applyStyle(st) {
         var el = document.getElementById(STYLE_ID);
         if (!el) {
             el = document.createElement('style');
             el.id = STYLE_ID;
             document.head.appendChild(el);
         }
-        var css = buildCss(current);
+        var css = buildCss(st || current);
         if (el.textContent !== css) el.textContent = css;
     }
 
@@ -993,11 +1080,21 @@
         return v && (v.p === 'hdr' || v.p === 'sdr') ? v.p : null;
     }
 
-    function setOverride(key, profile) {
+    function getOverrideKind(key) {
+        var v = key ? readOverrides()[key] : null;
+        if (!v) return null;
+        if (v.p === 'hdr') return isHdrKind(v.k) ? v.k : 'hdr';
+        return v.p === 'sdr' ? 'sdr' : null;
+    }
+
+    function setOverride(key, profile, kind) {
         if (!key) return;
-        var all = readOverrides(), list = [], k;
-        if (profile) all[key] = { p: profile, t: Date.now() };
-        else delete all[key];
+        var all = readOverrides(), list = [], k, rec;
+        if (profile) {
+            rec = { p: profile, t: Date.now() };
+            if (profile === 'hdr' && isHdrKind(kind) && kind !== 'hdr') rec.k = kind;
+            all[key] = rec;
+        } else delete all[key];
         for (k in all) if (all.hasOwnProperty(k)) list.push({ k: k, t: all[k] && all[k].t || 0 });
         if (list.length > OVERRIDE_LIMIT) {
             list.sort(function (a, b) { return a.t - b.t; });
@@ -1104,9 +1201,9 @@
             r.offer(mode, 'manual');
             return r.flush();
         }
-        var ov = getOverride(current.key);
+        var ov = getOverrideKind(current.key);
         if (ov) {
-            r.offer(ov === 'hdr' ? 'hdr' : 'sdr', 'override');
+            r.offer(ov, 'override');
             return r.flush();
         }
         var byName = kindFromData(data);
@@ -1126,11 +1223,12 @@
     // Клавиша в плеере: HDR <-> SDR, выбор запоминается
     function toggleProfile() {
         var next = current.profile === 'hdr' ? 'sdr' : 'hdr', key = current.key;
+        var targetKind = next === 'hdr' ? (isHdrKind(current.detected) ? current.detected : 'hdr') : 'sdr';
         lookupToken++;                          // поздние уточнения не перебьют выбор пользователя
         Resolver.active = null;
-        if (key) setOverride(key, next);
+        if (key) setOverride(key, next, targetKind);
         log('HDR/SDR key:', next, key ? '(remembered for the ' + (key.charAt(0) === 'h' ? 'torrent' : 'title') + ')' : '');
-        applyKind(next === 'hdr' ? (isHdrKind(current.detected) ? current.detected : 'hdr') : 'sdr', 'override');
+        applyKind(targetKind, 'override');
         announce(false, key ? tr(key.charAt(0) === 'h' ? 'why_release' : 'why_title') : tr('src_manual'));
         return next;
     }
@@ -1206,6 +1304,8 @@
         lookupToken++;
         session++;
         Resolver.active = null;
+        resetWebos();
+        applyStyle({ profile: 'sdr', brightness: 1 });
     }
 
 
@@ -1227,7 +1327,7 @@
             try { Lampa.SettingsApi.addParam(o); } catch (e) {}
         }
         function title(name, text) { add({ name: name, type: 'title' }, { name: text }); }
-        function refresh() { applyKind(current.kind, current.source); }
+        function refresh() { if (playerOpened()) applyKind(current.kind, current.source); else applyStyle({ profile: 'sdr', brightness: 1 }); }
         function reevaluate() { if (playerOpened()) evaluate(playdata(), true); else refresh(); }
         var tones = toneNames(), levels = { same: tr('level_same') };
         for (var t in tones) if (tones.hasOwnProperty(t)) levels[t] = tones[t];
@@ -1445,12 +1545,27 @@
     function init() {
         if (inited) return;
         inited = true;
-        addSettings();
-        hookWebos();
-        applyStyle();
-        Lampa.Player.listener.follow('start', onStart);
-        Lampa.Player.listener.follow('destroy', onDestroy);
-        bindKey();
+        function step(name, fn) {
+            try { fn(); } catch (e) { log('init ' + name + ' failed:', e && e.message); }
+        }
+        step('settings', addSettings);
+        step('webos', hookWebos);
+        step('style', function () { applyStyle(); });
+        step('player', function () {
+            Lampa.Player.listener.follow('start', onStart);
+            Lampa.Player.listener.follow('destroy', onDestroy);
+        });
+        step('key', bindKey);
+        step('journal', function () {
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('pagehide', function () { Journal.flush(); });
+            }
+            if (document && typeof document.addEventListener === 'function') {
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'hidden') Journal.flush();
+                });
+            }
+        });
         var scr = screenInfo();
         log('v' + VERSION + ' initialized' + (webosOrigRequest ? ' | webOS' : '') + ' | display: ' + (scr.range || 'unknown') +
             ' | HDR decoder: ' + (scr.decoder === null ? 'unknown' : (scr.decoder ? 'yes' : 'no')) + (scr.blocks ? ' | HDR shown as SDR (' + scr.blocks + ')' : ''));
@@ -1475,6 +1590,7 @@
             buildCss: buildCss,
             applyKind: applyKind,
             torrServerTarget: torrTarget,
+            sameOrigin: sameOrigin,
             kindFromStreams: kindFromStreams,
             kindFromHls: kindFromHls,
             kindFromData: kindFromData,
@@ -1486,7 +1602,10 @@
             overrideKey: overrideKey,
             describeData: describeData,
             getOverride: getOverride,
+            getOverrideKind: getOverrideKind,
             setOverride: setOverride,
+            torrCache: torrCache,
+            hlsCache: hlsCache,
             sharedFfp: sharedFfp,
             inspectWebos: inspectWebos,
             webosOpacity: webosOpacity,

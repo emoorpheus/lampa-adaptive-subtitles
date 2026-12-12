@@ -13,11 +13,11 @@
 ## 1. Скачать и проверить
 
 ```sh
-VERSION=v1.1.1                   # или другой выпуск, например v1.0.0
+VERSION=v1.1.2                   # или другой выпуск, например v1.1.1
 curl -fsSLO "https://cdn.jsdelivr.net/gh/emoorpheus/lampa-adaptive-subtitles@$VERSION/dist/adaptive_subs.js"
 curl -fsSLO "https://cdn.jsdelivr.net/gh/emoorpheus/lampa-adaptive-subtitles@$VERSION/dist/SHA256SUMS"
 sha256sum -c SHA256SUMS          # macOS: shasum -a 256 -c SHA256SUMS
-head -c 120 adaptive_subs.js     # "Adaptive Subtitles for Lampa v1.1.1 …"
+head -c 120 adaptive_subs.js     # "Adaptive Subtitles for Lampa v1.1.2 …"
 ```
 
 ## 2. Установить (при обновлении сохраните копию)
@@ -37,7 +37,7 @@ curl -s "http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js" | head -c 120
 ## 3. Подключить в Lampa
 
 **Настройки → Расширения → Добавить плагин**:
-`http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.0.0`, затем перезапустите Lampa. В `?v=` укажите скачанную версию.
+`http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.2`, затем перезапустите Lampa. В `?v=` укажите скачанную версию.
 
 Оставляйте версию в адресе и меняйте её при каждом обновлении (`?v=1.0.1`, …): к адресам с IP-адресом Lampa не добавляет свой
 параметр против кэша (см. [Обновление и кэш](#обновление-и-кэш)).
@@ -52,8 +52,8 @@ Lampa добавляет к адресам плагинов параметры �
 [веб-сборки Lampa](https://github.com/yumata/lampa), проверено в версии 3.4.4). С адресом вида `http://<YOUR_SERVER_IP>/…` ни один
 из них не отправляется (почта аккаунта остаётся на устройстве), но устройство может продолжать брать старую копию из кэша.
 
-Настройки плагина не показывают его версию. Где есть консоль (браузер на компьютере, инструменты разработчика ТВ), ищите строку
-`[AdaptiveSubs] v1.0.0 initialized`. На ТВ без консоли убедитесь, что загружен новый файл:
+Загруженная версия видна в **Настройки → Адаптивные субтитры → Отчёт для разработчика** (первая строка, с 1.1.1). Где есть консоль (браузер на компьютере, инструменты разработчика ТВ), ищите строку
+`[AdaptiveSubs] v1.1.2 initialized`. На ТВ без консоли убедитесь, что загружен новый файл:
 
 1. полностью закройте Lampa и откройте снова;
 2. если не уверены, измените адрес плагина в списке расширений на `…/plugins/adaptive_subs.js?v=<новая версия>`.

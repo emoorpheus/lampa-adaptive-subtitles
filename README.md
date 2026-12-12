@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.1-F59E0B.svg?style=flat-square" alt="Latest Release" /></a>
+  <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.2-F59E0B.svg?style=flat-square" alt="Latest Release" /></a>
   <a href="https://github.com/emoorpheus/lampa-adaptive-subtitles/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emoorpheus/lampa-adaptive-subtitles/ci.yml?style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Lampa-webOS%20%7C%20Android%20TV%20%7C%20Tizen-brightgreen.svg?style=flat-square" alt="Supported Platforms" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License" /></a>
@@ -19,12 +19,12 @@
 
 ---
 
-> **Version 1.1.1** — a **Report for the developer** screen (versions, display, last video and the log on one screen to photograph;
-> addresses, file names and keys are hidden), and on LG webOS the HDR/SDR key no longer changes the subtitles drawn by the TV as well.
-> New in 1.1: an **English interface** (the plugin follows the Lampa language); the **Display** setting —
-> subtitles are no longer dimmed when HDR video is shown as SDR (an SDR screen, or a player that cannot play HDR); color keys that
-> work on Android TV boxes; and a fix for embedded subtitles on LG webOS. Tested by the maintainer on an **LG OLED TV (webOS 25)**
-> and an **Android TV box (Tanix TX9)** — see [Tested devices](#tested-devices). Samsung Tizen has not been reported yet.
+> **Version 1.1.2** — security and reliability audit release: exact origin check for TorrServer Basic auth, remembered HDR
+> overrides now keep the HDR type (HDR10 / Dolby Vision / HLG), player close clears leftover HDR CSS, bounded in-memory caches,
+> safer CSS allowlists, HLS `SUPPLEMENTAL-CODECS` Dolby Vision detection, immediate journal flush on `pagehide`, and hardened
+> `scrub()`. Automated tests only (not tested on a TV yet). Previous release **1.1.1** (tested on **LG OLED TV webOS 25** and
+> **Android TV box Tanix TX9**) added the **Report for the developer** screen and the LG webOS HDR/SDR key fix — see
+> [Tested devices](#tested-devices). Samsung Tizen has not been reported yet.
 
 ---
 
@@ -155,7 +155,7 @@ Reports from other devices are welcome — Samsung Tizen, other Android TV boxes
    version, use jsDelivr:
 
    ```text
-   https://cdn.jsdelivr.net/gh/emoorpheus/lampa-adaptive-subtitles@v1.1.1/dist/adaptive_subs.js
+   https://cdn.jsdelivr.net/gh/emoorpheus/lampa-adaptive-subtitles@v1.1.2/dist/adaptive_subs.js
    ```
 
 3. Restart Lampa (close the app completely and open it again).
@@ -172,7 +172,7 @@ Lampa adds its cache-busting `reset` parameter only to URLs **without** an IPv4 
 Put the version into the URL and change it with every update:
 
 ```text
-http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.1
+http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.2
 ```
 
 > Do not use `raw.githubusercontent.com` links: GitHub serves them as `text/plain` with `X-Content-Type-Options: nosniff`,
@@ -200,7 +200,10 @@ http://<YOUR_SERVER_IP>:<PORT>/plugins/adaptive_subs.js?v=1.1.1
 | External subtitle size | unchanged | five sizes from 3.2vh to 5.8vh, the same in SDR and HDR |
 | Built-in subtitle size (LG webOS) | unchanged | 0 (smallest) … 4 (largest) |
 | HDR/SDR key in the player | none | red / green / yellow / blue key; switches and remembers the profile |
+| Forget manual HDR/SDR choices | — (button) | Resets all remembered manual HDR/SDR choices back to automatic detection |
 | Notification on start | on | Which profile was chosen and why |
+| webOS video info (experimental, LG webOS only) | off | Logs what the TV reports about the video and uses an explicit HDR flag if there is one; not tested on a TV |
+| Report for the developer | — (button) | One screen with version, device, display, last video and log; nothing is sent, server addresses, file names and keys are hidden |
 
 The webOS-only settings appear only on an LG TV. The experimental option **Respect the display HDR state** of 1.0 and 1.1.0-beta.1
 is replaced by **Display**; its saved value is no longer used.
@@ -251,7 +254,7 @@ own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
 - **Display → Auto cannot see everything.** If a TV or box converts HDR to SDR by itself while the browser still reports HDR support,
   Auto dims anyway — choose **Display → SDR only: do not dim**. If the browser reports a display without HDR although the picture is
   HDR, choose **Display → HDR display: dim for HDR**.
-- **The version is not shown in the settings** — see [Troubleshooting](#troubleshooting). Self-hosted by IP: use `?v=<version>` after updates.
+- **Self-hosted by IP:** use `?v=<version>` after updates (the loaded version is shown in **Settings → Adaptive Subtitles → Report for the developer**, in the console, and via `window.AdaptiveSubs.version`).
 
 ---
 
@@ -275,8 +278,7 @@ own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
   A report with the device model helps ([docs/tv-checklist.md](docs/tv-checklist.md)).
 - **LG webOS: embedded subtitles do not change.** They are drawn by the TV itself; the plugin only changes their opacity through
   the TV's media service. A report helps ([docs/tv-checklist.md](docs/tv-checklist.md)).
-- **Which version is loaded?** The console prints `[AdaptiveSubs] v1.1.1 initialized | display: … | HDR decoder: …`, and
-  `window.AdaptiveSubs.version` returns the version. `display` is `high`, `standard` or `unknown` (the browser does not report it),
+- **Which version is loaded?** Open **Settings → Adaptive Subtitles → Report for the developer** (first line), or check `window.AdaptiveSubs.version`. The console also prints `[AdaptiveSubs] v1.1.2 initialized | display: … | HDR decoder: …`. `display` is `high`, `standard` or `unknown` (the browser does not report it),
   `HDR decoder` is `yes`, `no` or `unknown`; `HDR shown as SDR (display | player | screen)` is added when Auto (or the setting) turns
   dimming off. On Android: `adb logcat | grep -F AdaptiveSubs`. For a self-hosted copy see
   [docs/self-hosting.md](docs/self-hosting.md#updating-and-cache).
@@ -290,8 +292,8 @@ own server by IP address ([docs/self-hosting.md](docs/self-hosting.md)).
   `{ type: 'profile', profile: 'hdr' | 'sdr', kind: 'hdr' | 'hdr10' | 'dv' | 'hlg' | 'sdr', brightness: 0..1, source: '…' }`.
   Since 1.1.0 an HDR video that is shown as SDR comes with `profile: 'sdr'`, its HDR `kind` and an extra field
   `screen: 'display' | 'player' | 'screen'` (the reason); without that field the event looks as before.
-- `window.AdaptiveSubs`: `version`, `state` (current profile), `set('hdr' | 'sdr')`, `toggle()`, `detect(text)`, `kind(text)`,
-  `screen()` (since 1.1.0: `{ mode, tv, range, decoder, blocks }` — what the Display check sees).
+- `window.AdaptiveSubs`: `version`, `state` (read-only current profile), `set('hdr' | 'sdr')`, `toggle()`, `detect(text)`, `kind(text)`,
+  `screen()` (since 1.1.0: `{ mode, tv, range, decoder, blocks }` — what the Display check sees), `webos()` (true when LG webOS media interception is active).
 - Shared ffprobe cache `window.__lampa_ffp__` (v1): `get(base, hash, index, authHeader, timeoutMs) → Promise<{ status, json }>`;
   an existing implementation is never replaced.
 

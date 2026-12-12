@@ -31,6 +31,8 @@
     // ---------- Стили ----------
     var HDR_SHADOW = '0 0 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7), 1px 1px 2px #000';
     var SDR_SHADOW = '0 0 2px #000, 0 0 4px #000, 1px 1px 2px #000, -1px -1px 2px #000';
+    var SDR_COLORS = { lampa: true, '#ffffff': true, '#f0f0f0': true, '#fff4c2': true };
+    var SUB_SIZES = { 'default': true, '3.2vh': true, '3.8vh': true, '4.4vh': true, '5vh': true, '5.8vh': true };
 
     function buildCss(st) {
         st = st || current;
@@ -52,28 +54,28 @@
                 css += '.player-video__ass, .JASSUB{filter:' + f + ' !important;-webkit-filter:' + f + ' !important;}';
             }
         } else {
-            var color = opt('adaptive_subs_sdr_color');
-            if (color && color !== 'lampa') {
+            var color = String(opt('adaptive_subs_sdr_color') || '');
+            if (color && color !== 'lampa' && Object.prototype.hasOwnProperty.call(SDR_COLORS, color)) {
                 css += '.player-video__subtitles-text, .player-video__subtitles-text *{color:' + color + ' !important;' +
                        'text-shadow:' + SDR_SHADOW + ' !important;}' +
                        'video::cue{color:' + color + ' !important;text-shadow:' + SDR_SHADOW + ' !important;}';
             }
         }
-        var size = opt('adaptive_subs_size');
-        if (size && size !== 'default') {
+        var size = String(opt('adaptive_subs_size') || '');
+        if (size && size !== 'default' && Object.prototype.hasOwnProperty.call(SUB_SIZES, size)) {
             css += '.player-video__subtitles-text{font-size:' + size + ' !important;line-height:1.25 !important;}' +
                    'video::cue{font-size:' + size + ' !important;}';
         }
         return css;
     }
 
-    function applyStyle() {
+    function applyStyle(st) {
         var el = document.getElementById(STYLE_ID);
         if (!el) {
             el = document.createElement('style');
             el.id = STYLE_ID;
             document.head.appendChild(el);
         }
-        var css = buildCss(current);
+        var css = buildCss(st || current);
         if (el.textContent !== css) el.textContent = css;
     }

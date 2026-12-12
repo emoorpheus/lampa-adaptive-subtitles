@@ -1,13 +1,19 @@
 
     // ---------- TorrServer ----------
     // Общий кэш ffprobe для autoskip и adaptive_subs: один запуск ffprobe на файл (та же реализация, что в autoskip)
+    var FFP_CACHE_MAX = 40;
     function sharedFfp() {
         if (!window.__lampa_ffp__ || typeof window.__lampa_ffp__.get !== 'function') {
             window.__lampa_ffp__ = {
                 v: 1,
                 _p: {},
+                _order: [],
+                clear: function () {
+                    this._p = {};
+                    this._order = [];
+                },
                 get: function (base, hash, index, auth, timeout) {
-                    var key = (base + '|' + hash + '|' + index).toLowerCase(), cache = this._p;
+                    var key = (base + '|' + hash + '|' + index).toLowerCase(), cache = this._p, order = this._order;
                     if (cache[key]) return cache[key];
                     var p = new Promise(function (resolve) {
                         var xhr, done = false, timer;
@@ -15,7 +21,15 @@
                             if (done) return;
                             done = true;
                             clearTimeout(timer);
-                            if (!r || r.status !== 200) setTimeout(function () { if (cache[key] === p) delete cache[key]; }, 6e4);
+                            if (!r || r.status !== 200 || !r.json) {
+                                setTimeout(function () {
+                                    if (cache[key] === p) {
+                                        delete cache[key];
+                                        var idx = order.indexOf(key);
+                                        if (idx !== -1) order.splice(idx, 1);
+                                    }
+                                }, 6e4);
+                            }
                             resolve(r);
                         }
                         try {
@@ -37,6 +51,11 @@
                         } catch (e) { finish({ status: 0, json: null }); }
                     });
                     cache[key] = p;
+                    order.push(key);
+                    while (order.length > FFP_CACHE_MAX) {
+                        var oldest = order.shift();
+                        if (oldest && oldest !== key) delete cache[oldest];
+                    }
                     return p;
                 }
             };
@@ -61,15 +80,53 @@
         return { base: base[1], hash: hash.toLowerCase(), index: index, key: hash.toLowerCase() };
     }
 
-    // Как Lampa (utils/reguest.js): Basic-авторизация, если включена и запрос идёт на адрес TorrServer
+    // Разбор origin (scheme, host, port) без URL API (ES5) для точной проверки адреса TorrServer
+    function parseOrigin(url) {
+        var s = String(url || '').replace(/^\s+|\s+$/g, ''), scheme = '', m, auth, at, host, port = '';
+        if (!s) return null;
+        m = s.match(/^([a-z][a-z0-9+.\-]*):\/\//i);
+        if (m) {
+            scheme = m[1].toLowerCase();
+            if (scheme !== 'http' && scheme !== 'https') return null;
+            s = s.slice(m[0].length);
+        }
+        auth = s.split(/[\/?#]/)[0];
+        at = auth.lastIndexOf('@');
+        if (at !== -1) auth = auth.slice(at + 1);
+        auth = auth.toLowerCase();
+        if (!auth) return null;
+        if (auth.charAt(0) === '[') {
+            m = auth.match(/^(\[[0-9a-f:]+\])(?::(\d+))?$/);
+            if (!m) return null;
+            host = m[1];
+            port = m[2] || '';
+        } else {
+            m = auth.match(/^([^:]+)(?::(\d+))?$/);
+            if (!m) return null;
+            host = m[1];
+            port = m[2] || '';
+        }
+        if (port && (+port < 1 || +port > 65535)) return null;
+        if (!port && scheme) port = scheme === 'https' ? '443' : '80';
+        return { scheme: scheme, host: host, port: port };
+    }
+
+    function sameOrigin(base, configured) {
+        var a = parseOrigin(base), b = parseOrigin(configured);
+        if (!a || !b || !a.scheme || a.host !== b.host) return false;
+        if (b.scheme && a.scheme !== b.scheme) return false;
+        if (b.port) return a.port === b.port;
+        return a.port === '80' || a.port === '443';
+    }
+
+    // Как Lampa (utils/reguest.js): Basic-авторизация, если включена и origin запроса точно совпадает с TorrServer
     function torrAuth(base) {
         try {
             var on = Lampa.Storage.field ? Lampa.Storage.field('torrserver_auth') : Lampa.Storage.get('torrserver_auth', false);
             if (!(on === true || on === 'true')) return null;
             var urls = [Lampa.Storage.get('torrserver_url', ''), Lampa.Storage.get('torrserver_url_two', '')], hit = false;
             for (var i = 0; i < urls.length; i++) {
-                var u = String(urls[i] || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-                if (u && base.indexOf(u) !== -1) hit = true;
+                if (sameOrigin(base, urls[i])) hit = true;
             }
             if (!hit) return null;
             var pair = Lampa.Storage.get('torrserver_login', '') + ':' + (Lampa.Storage.value ? Lampa.Storage.value('torrserver_password', '') : Lampa.Storage.get('torrserver_password', ''));
@@ -107,7 +164,7 @@
                         try {
                             var j = JSON.parse(xhr.responseText);
                             text = [j.title, j.name].join(' ');
-                            torrCache[t.key] = text;
+                            cachePut(torrCache, torrOrder, t.key, text, CACHE_LIMIT);
                         } catch (e) {}
                     }
                     resolve(text);
@@ -135,7 +192,7 @@
                 xhr.onreadystatechange = function () {
                     if (xhr.readyState !== 4) return;
                     var k = xhr.status >= 200 && xhr.status < 300 ? kindFromHls(xhr.responseText) : null;
-                    if (xhr.status >= 200 && xhr.status < 300) hlsCache[url] = k;
+                    if (xhr.status >= 200 && xhr.status < 300) cachePut(hlsCache, hlsOrder, url, k, CACHE_LIMIT);
                     finish(k);
                 };
                 xhr.onerror = function () { finish(null); };

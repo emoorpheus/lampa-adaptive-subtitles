@@ -4,6 +4,7 @@
     var lampaOpacity = 255;      // прозрачность символов, выбранная в Lampa (кнопка 9)
     var dimmedMediaId = null;    // mediaId, для которого выставлено затемнение
     var probeLogged = {};        // mediaId -> true: сведения webOS о видео уже записаны в журнал
+    var probeOrder = [];
 
     // Веб-версия Lampa подключает webOSTV.js всегда (index.html), поэтому window.webOS есть и в обычном
     // браузере. Телевизор определяем, как сама Lampa (core/platform.js): webOS.platform.tv === true
@@ -106,7 +107,7 @@
                             try {
                                 var r = result && result.sourceInfo ? inspectWebos(result) : null;
                                 if (r && !probeLogged[media]) {
-                                    probeLogged[media] = true;
+                                    cachePut(probeLogged, probeOrder, media, true, CACHE_LIMIT);
                                     log('webOS sourceInfo video:', JSON.stringify(r.video), '->', r.kind || 'no known HDR flag');
                                     if (r.kind && sess === session && Resolver.active) Resolver.active.offer(r.kind, 'webos');
                                 }
@@ -151,6 +152,10 @@
         }
         var fs = webosFontSize();
         if (fs !== null) webosCall('setSubtitleFontSize', { fontSize: fs }, id);
+    }
+
+    function resetWebos() {
+        dimmedMediaId = null;
     }
 
     // На start видео ещё не создано: ждём mediaId (до ~20 с) и применяем к каждому новому

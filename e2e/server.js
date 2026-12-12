@@ -5,6 +5,7 @@ const ROOT = path.join(__dirname, '..');
 const ROOTS = { '/plugins/': path.join(ROOT, 'dist'), '/video/': path.join(__dirname, 'www/video'), '/subs/': path.join(__dirname, 'www/subs'), '/': path.join(ROOT, 'ref/lampa-built') };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.webm': 'video/webm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.srt': 'text/plain; charset=utf-8', '.vtt': 'text/vtt', '.ass': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 const port = +process.argv[2] || 8123;
+const ORIGIN = 'http://127.0.0.1:' + port;
 // Эмуляция TorrServer под /ts/: поток (тот же webm), /ffp (ffprobe с главами и Dolby Vision), /torrents, журнал запросов
 const TS_LOG = [];
 const FFP = {
@@ -45,7 +46,7 @@ function assText() {
 }
 function ts(req, res, u) {
     TS_LOG.push(req.method + ' ' + req.url);
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+    const cors = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
     const json = (o) => { res.writeHead(200, Object.assign({ 'Content-Type': 'application/json' }, cors)); res.end(JSON.stringify(o)); };
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
     if (u === '/ts/__log') return json(TS_LOG.splice(0));
@@ -64,25 +65,56 @@ function ts(req, res, u) {
     return true;
 }
 http.createServer((req, res) => {
-    let u = decodeURIComponent(req.url.split('?')[0]);
+    let u;
+    try { u = decodeURIComponent(req.url.split('?')[0]); } catch (e) { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('bad request'); }
     if (u.startsWith('/ts/')) {
         if (ts(req, res, u) !== null) return;
         u = req.url.indexOf(AOT) !== -1 ? '/video/aot_s01e01.webm' : '/video/got_s01e01.webm';
     }
-    let file = null;
+    let file = null, rootDir = null;
     for (const pre of Object.keys(ROOTS)) {
-        if (u.startsWith(pre)) { file = path.join(ROOTS[pre], u.slice(pre.length)); break; }
+        if (u.startsWith(pre)) {
+            rootDir = path.resolve(ROOTS[pre]);
+            file = path.resolve(rootDir, u.slice(pre.length));
+            if (file !== rootDir && !file.startsWith(rootDir + path.sep)) {
+                res.writeHead(403, { 'Content-Type': 'text/plain' });
+                return res.end('forbidden');
+            }
+            break;
+        }
     }
-    if (file && fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
-    if (!file || !fs.existsSync(file)) { res.writeHead(404, { 'Access-Control-Allow-Origin': '*' }); return res.end('not found'); }
+    if (file && fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+        file = path.resolve(file, 'index.html');
+        if (file !== rootDir && !file.startsWith(rootDir + path.sep)) {
+            res.writeHead(403, { 'Content-Type': 'text/plain' });
+            return res.end('forbidden');
+        }
+    }
+    if (!file || !fs.existsSync(file)) { res.writeHead(404, { 'Access-Control-Allow-Origin': ORIGIN }); return res.end('not found'); }
     const st = fs.statSync(file), type = TYPES[path.extname(file)] || 'application/octet-stream';
-    const h = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
-    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    const h = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': ORIGIN, 'Cache-Control': 'no-store' };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (m) {
-        const start = m[1] ? +m[1] : 0, end = m[2] ? +m[2] : st.size - 1;
+        let start, end;
+        if (!m[1] && m[2]) {
+            const suffix = parseInt(m[2], 10);
+            start = Math.max(0, st.size - suffix);
+            end = st.size - 1;
+        } else {
+            start = m[1] ? parseInt(m[1], 10) : 0;
+            end = m[2] ? Math.min(parseInt(m[2], 10), st.size - 1) : st.size - 1;
+        }
+        if (st.size === 0 || isNaN(start) || isNaN(end) || start < 0 || start > end || start >= st.size) {
+            res.writeHead(416, Object.assign(h, { 'Content-Range': 'bytes */' + st.size }));
+            return res.end();
+        }
         res.writeHead(206, Object.assign(h, { 'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size, 'Content-Length': end - start + 1 }));
-        return fs.createReadStream(file, { start, end }).pipe(res);
+        const stream = fs.createReadStream(file, { start, end });
+        stream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+        return stream.pipe(res);
     }
     res.writeHead(200, Object.assign(h, { 'Content-Length': st.size }));
-    fs.createReadStream(file).pipe(res);
+    const stream = fs.createReadStream(file);
+    stream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+    stream.pipe(res);
 }).listen(port, '127.0.0.1', () => console.log('serving on', port));

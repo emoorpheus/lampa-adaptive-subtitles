@@ -2,7 +2,7 @@
 
 [Russian version](tv-checklist.ru.md)
 
-Tested so far: LG OLED65M59LA (webOS 25, version 1.1.0) and Tanix TX9 (Android TV box, Lampa Android app, version 1.1.0-beta.2) —
+Tested so far: LG OLED65M59LA (webOS 25, version 1.1.1) and Tanix TX9 (Android TV box, Lampa Android app, version 1.1.1; 1.1.2 is not tested on a TV yet) —
 see README → Tested devices. Reports from other devices are very welcome, especially Samsung Tizen, other Android TV boxes and older
 webOS versions. These steps make a report useful. Please remove IP addresses and logins from screenshots and logs.
 
@@ -30,6 +30,4 @@ If Lampa is in Russian, use the [Russian version](tv-checklist.ru.md) of this li
 11. **Language:** with Settings → Interface → Interface language set to English, the plugin's settings and notifications are in
     English; with Russian, in Russian.
 12. **Player:** note whether the video played in Lampa's built-in player or in an external player — the plugin works only in the built-in one.
-13. **Report:** open an issue with your device model, OS version (webOS / Tizen / Android TV), Lampa version, source (online / torrent),
-    the HDR type of the file, the **Display** value, what worked and what did not. Console lines starting with `[AdaptiveSubs]` help
-    if you can get them.
+13. **Report:** open **Settings → Adaptive Subtitles → Report for the developer**, take a photo of the screen (Down scrolls; addresses, file names and keys are already hidden) and attach it to an issue with your device model, OS version (webOS / Tizen / Android TV), Lampa version, source (online / torrent), the HDR type of the file, what worked and what did not. Console lines starting with `[AdaptiveSubs]` help if you can get them.

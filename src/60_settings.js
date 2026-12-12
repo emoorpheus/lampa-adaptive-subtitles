@@ -17,7 +17,7 @@
             try { Lampa.SettingsApi.addParam(o); } catch (e) {}
         }
         function title(name, text) { add({ name: name, type: 'title' }, { name: text }); }
-        function refresh() { applyKind(current.kind, current.source); }
+        function refresh() { if (playerOpened()) applyKind(current.kind, current.source); else applyStyle({ profile: 'sdr', brightness: 1 }); }
         function reevaluate() { if (playerOpened()) evaluate(playdata(), true); else refresh(); }
         var tones = toneNames(), levels = { same: tr('level_same') };
         for (var t in tones) if (tones.hasOwnProperty(t)) levels[t] = tones[t];

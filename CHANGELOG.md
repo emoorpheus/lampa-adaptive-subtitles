@@ -6,6 +6,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-12
+
+Security and reliability audit release. Checked only by automated tests (not tested on a TV yet).
+
+### Security
+
+- **TorrServer Basic auth origin check.** Previously `torrAuth` matched the configured TorrServer address as a substring of the
+  stream URL (`base.indexOf(u) !== -1`), so a URL whose path or subdomain contained the TorrServer host (for example
+  `http://evil.example/<torrserver>/stream/...`) could receive the `Authorization: Basic` header. Now `parseOrigin` / `sameOrigin`
+  require an exact scheme/host/port match (scheme-less settings still work).
+- **CSS allowlists.** `buildCss` now validates `adaptive_subs_sdr_color` and `adaptive_subs_size` against allowlists matching the
+  settings menu, preventing corrupted or poisoned `Lampa.Storage` values from injecting arbitrary CSS.
+- **Hardened `scrub()`.** Unbracketed IPv6 addresses and `Authorization: Basic <…>` / `Bearer <…>` values are now redacted in the
+  developer report log while keeping `HH:MM:SS` timestamps intact.
+- **E2E dev server (`e2e/server.js`).** Blocked path traversal outside served roots (`403`), replaced wildcard CORS with the local
+  E2E origin (`http://127.0.0.1:<port>`), handled malformed URI sequences (`400`) without crashing, validated `Range` headers (`416`),
+  and added read-stream error handlers.
+- **CI and supply chain.** Enabled `--strict` on `check-publish.js` in CI, pinned GitHub Actions to commit SHAs, added
+  `package-lock.json`, and enabled monthly `npm` updates in Dependabot.
+
+### Fixed
+
+- **Remembered HDR overrides keep the HDR type.** Switching a Dolby Vision, HDR10 or HLG title with the HDR/SDR key now stores
+  `{ p, k, t }` so per-type brightness levels apply on replay; legacy `{ p, t }` entries without `k` continue to work as `'hdr'`.
+- **Player close clears leftover HDR CSS.** `onDestroy` now resets `#adaptive-subs-style` and `dimmedMediaId` while keeping
+  `Report.last()` intact and avoiding duplicate `adaptive_subs` events on replay. Changing settings while the player is closed no
+  longer re-applies HDR CSS.
+- **Shared ffprobe cache (`window.__lampa_ffp__`).** Responses with HTTP `200` and invalid JSON are no longer cached permanently;
+  bounded the cache to 40 entries (with `clear()`). Also bounded `torrCache`, `hlsCache` and webOS `probeLogged` to 50 entries.
+- **HLS Dolby Vision detection.** `kindFromHls` now checks `SUPPLEMENTAL-CODECS` in addition to `CODECS`.
+- **Journal flush and `init()` fault isolation.** `Journal.flush()` now saves pending log lines immediately on `pagehide` and
+  `visibilitychange` (`hidden`). Each step in `init()` is wrapped in `try/catch` with English diagnostic logging.
+
+### Changed
+
+- Documentation synced with 1.1.x: version visibility via **Report for the developer**, updated `?v=1.1.2` self-hosting examples,
+  updated tested versions and report instructions in the TV checklist, and added missing rows to the README settings tables.
+
+### Tested
+
+- Automated tests on Node.js 24 (build + ES5 check + 44 unit tests + `check-publish --strict`) and local HTTP checks against
+  `e2e/server.js`. **Not tested on a TV.**
+
 ## [1.1.1] - 2026-11-04
 
 A **Report for the developer** screen, and on LG webOS the HDR/SDR key no longer changes the subtitles drawn by the TV as well.
@@ -208,7 +251,8 @@ First public release.
   settings and manual HDR/SDR choices of those builds are kept (same storage keys).
 - Self-hosted by IP address: Lampa does not add its cache-busting parameter to such URLs, so add `?v=1.0.0` to the plugin URL.
 
-[Unreleased]: https://github.com/emoorpheus/lampa-adaptive-subtitles/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/emoorpheus/lampa-adaptive-subtitles/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/emoorpheus/lampa-adaptive-subtitles/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/emoorpheus/lampa-adaptive-subtitles/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/emoorpheus/lampa-adaptive-subtitles/compare/v1.1.0-beta.2...v1.1.0
 [1.1.0-beta.2]: https://github.com/emoorpheus/lampa-adaptive-subtitles/compare/v1.1.0-beta.1...v1.1.0-beta.2

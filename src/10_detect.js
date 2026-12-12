@@ -99,8 +99,10 @@
             var attrs = line.slice(18);
             var range = /(?:^|,)VIDEO-RANGE=([A-Za-z]+)/.exec(attrs);
             var codecs = /(?:^|,)CODECS="([^"]*)"/.exec(attrs);
+            var supp = /(?:^|,)SUPPLEMENTAL-CODECS="([^"]*)"/.exec(attrs);
+            var dvRe = /(?:^|,)\s*(?:dvh1|dvhe|dva1|dvav)\./i;
             var k = '?';
-            if (codecs && /(?:^|,)\s*(?:dvh1|dvhe|dva1|dvav)\./i.test(codecs[1])) k = 'dv';
+            if ((codecs && dvRe.test(codecs[1])) || (supp && dvRe.test(supp[1]))) k = 'dv';
             else if (range) {
                 var r = range[1].toUpperCase();
                 k = r === 'PQ' ? 'hdr10' : (r === 'HLG' ? 'hlg' : (r === 'SDR' ? 'sdr' : '?'));
